@@ -49,3 +49,9 @@ config.files = [
     {pattern: path.resolve(basePath, "kotlin", "**/*.txt"), included: false, served: true, watched: false},
     {pattern: path.resolve(basePath, "kotlin", "**/*.json"), included: false, served: true, watched: false},
 ].concat(config.files);
+
+// WebGL for the SkiaLayer tests: headless Chrome only renders it in software since Chrome 137 when asked to.
+config.customLaunchers = Object.assign({}, config.customLaunchers, {
+    ChromeHeadlessWebGL: {base: "ChromeHeadless", flags: ["--enable-unsafe-swiftshader"]},
+});
+config.browsers = config.browsers.map(browser => browser === "ChromeHeadless" ? "ChromeHeadlessWebGL" : browser);

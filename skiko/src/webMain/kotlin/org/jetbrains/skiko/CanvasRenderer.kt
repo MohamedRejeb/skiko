@@ -4,6 +4,7 @@ import kotlinx.browser.window
 import org.jetbrains.skia.*
 import org.jetbrains.skia.impl.NativePointer
 import org.jetbrains.skiko.wasm.ContextAttributes
+import org.jetbrains.skiko.wasm.createWebGLContext
 import org.w3c.dom.HTMLCanvasElement
 
 /**
@@ -12,9 +13,12 @@ import org.w3c.dom.HTMLCanvasElement
  *
  * After initialization [needRedraw] can be used to schedule a call to [drawFrame].
  * [drawFrame] has to be implemented to perform the actual drawing on [canvas].
+ *
+ * A lost WebGL context is restored: frames drawn meanwhile do nothing, and once the browser gives
+ * the context back the renderer builds a new [DirectContext] and surface and draws again.
  */
 internal abstract class CanvasRenderer(
-    private val contextPointer: NativePointer,
+    private val htmlCanvas: HTMLCanvasElement,
     width: Int,
     height: Int,
 ) {
@@ -23,7 +27,9 @@ internal abstract class CanvasRenderer(
     var height: Int = height
         private set
 
-    private val context: DirectContext
+    private var contextPointer: NativePointer = createWebGLContext(htmlCanvas)
+    private var context: DirectContext
+    private var contextLost = false
     private var surface: Surface? = null
     private var renderTarget: BackendRenderTarget? = null
 
@@ -38,6 +44,12 @@ internal abstract class CanvasRenderer(
         GL.makeContextCurrent(contextPointer)
         context = DirectContext.makeGL()
         initCanvas()
+        htmlCanvas.addEventListener("webglcontextlost", { event ->
+            // Without it the browser never restores the context.
+            event.preventDefault()
+            onContextLost()
+        })
+        htmlCanvas.addEventListener("webglcontextrestored", { onContextRestored() })
     }
 
     /**
@@ -47,8 +59,30 @@ internal abstract class CanvasRenderer(
     fun resize(width: Int, height: Int) {
         this.width = width
         this.height = height
+        // A lost context makes no surface; the restore builds one at this size.
+        if (contextLost) return
         GL.makeContextCurrent(contextPointer)
         initCanvas()
+    }
+
+    private fun onContextLost() {
+        contextLost = true
+        // Every texture, buffer and program of the context is gone: Skia no longer touches them,
+        // and frames drawn until the restore do nothing.
+        context.abandon()
+    }
+
+    private fun onContextRestored() {
+        // A new handle, because Emscripten enables a context's extensions once per handle and a
+        // restored context starts without them. A texture made on the old one never draws here.
+        contextPointer = createWebGLContext(htmlCanvas)
+        GL.makeContextCurrent(contextPointer)
+        val abandoned = context
+        context = DirectContext.makeGL()
+        initCanvas()
+        abandoned.close()
+        contextLost = false
+        needRedraw()
     }
 
     fun initCanvas() {

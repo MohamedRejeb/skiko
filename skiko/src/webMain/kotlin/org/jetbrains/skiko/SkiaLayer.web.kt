@@ -4,7 +4,6 @@ import kotlinx.browser.window
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Color
 import org.jetbrains.skia.PixelGeometry
-import org.jetbrains.skiko.wasm.createWebGLContext
 import org.w3c.dom.HTMLCanvasElement
 
 /**
@@ -86,7 +85,7 @@ actual open class SkiaLayer {
         }
         this.htmlCanvas = htmlCanvas
 
-        state = object: CanvasRenderer(createWebGLContext(htmlCanvas), htmlCanvas.width, htmlCanvas.height) {
+        state = object: CanvasRenderer(htmlCanvas, htmlCanvas.width, htmlCanvas.height) {
             override fun drawFrame(currentTimestamp: Double) {
                 // currentTimestamp is in milliseconds.
                 val currentNanos = currentTimestamp * 1_000_000

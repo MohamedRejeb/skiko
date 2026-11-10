@@ -52,3 +52,9 @@ const KarmaWebpackOutputPlugin = {
 
 config.plugins.push(KarmaWebpackOutputPlugin);
 config.frameworks.push("webpack-output");
+
+// WebGL for the SkiaLayer tests: headless Chrome only renders it in software since Chrome 137 when asked to.
+config.customLaunchers = Object.assign({}, config.customLaunchers, {
+    ChromeHeadlessWebGL: {base: "ChromeHeadless", flags: ["--enable-unsafe-swiftshader"]},
+});
+config.browsers = config.browsers.map(browser => browser === "ChromeHeadless" ? "ChromeHeadlessWebGL" : browser);
