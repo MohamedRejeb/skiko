@@ -16,6 +16,9 @@ import org.w3c.dom.HTMLCanvasElement
  *
  * A lost WebGL context is restored: frames drawn meanwhile do nothing, and once the browser gives
  * the context back the renderer builds a new [DirectContext] and surface and draws again.
+ *
+ * A [resize] from inside [drawFrame] keeps the surface that frame draws on: it is rebuilt when the
+ * frame returns, and the frame is drawn again on it.
  */
 internal abstract class CanvasRenderer(
     private val htmlCanvas: HTMLCanvasElement,
@@ -32,6 +35,8 @@ internal abstract class CanvasRenderer(
     private var contextLost = false
     private var surface: Surface? = null
     private var renderTarget: BackendRenderTarget? = null
+    private var drawing = false
+    private var resizedWhileDrawing = false
 
     /**
      * An instance of skiko [Canvas] used for drawing.
@@ -61,6 +66,12 @@ internal abstract class CanvasRenderer(
         this.height = height
         // A lost context makes no surface; the restore builds one at this size.
         if (contextLost) return
+        // The frame being drawn holds the surface's canvas, and closing the surface would leave it
+        // drawing into freed memory.
+        if (drawing) {
+            resizedWhileDrawing = true
+            return
+        }
         GL.makeContextCurrent(contextPointer)
         initCanvas()
     }
@@ -127,13 +138,33 @@ internal abstract class CanvasRenderer(
         window.requestAnimationFrame { timestamp ->
             redrawScheduled = false
             GL.makeContextCurrent(contextPointer)
+            rebuildIfResizedWhileDrawing()
+            draw(timestamp)
+            // The frame was drawn for the old size: draw it again on a surface of the new one.
+            if (rebuildIfResizedWhileDrawing()) draw(timestamp)
+            if (resizedWhileDrawing) needRedraw()
+            surface?.flushAndSubmit()
+            context.flush()
+        }
+    }
+
+    private fun draw(timestamp: Double) {
+        drawing = true
+        try {
             // `clear` and `resetMatrix` make canvas not accumulate previous effects
             canvas?.clear(Color.WHITE)
             canvas?.resetMatrix()
             drawFrame(timestamp)
-            surface?.flushAndSubmit()
-            context.flush()
+        } finally {
+            drawing = false
         }
+    }
+
+    private fun rebuildIfResizedWhileDrawing(): Boolean {
+        if (!resizedWhileDrawing) return false
+        resizedWhileDrawing = false
+        initCanvas()
+        return true
     }
 }
 

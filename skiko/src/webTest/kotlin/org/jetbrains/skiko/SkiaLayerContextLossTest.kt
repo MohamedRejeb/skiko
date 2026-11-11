@@ -101,5 +101,5 @@ private fun restoreContext(canvas: HTMLCanvasElement) {
 }
 
 /** The ARGB colour of one pixel of [canvas], copied through a 2D canvas so the WebGL state stays as Skia left it. */
-private fun pixelOf(canvas: HTMLCanvasElement, x: Int, y: Int): Int =
+internal fun pixelOf(canvas: HTMLCanvasElement, x: Int, y: Int): Int =
     js("(() => { const copy = document.createElement('canvas'); copy.width = canvas.width; copy.height = canvas.height; const g = copy.getContext('2d'); g.drawImage(canvas, 0, 0); const d = g.getImageData(x, y, 1, 1).data; return (d[3] << 24) | (d[0] << 16) | (d[1] << 8) | d[2]; })()")
