@@ -122,6 +122,8 @@ internal abstract class CanvasRenderer(
         isContextLost = true
         // The GPU resources are gone already, Skia must not make GL calls for them.
         context.abandon()
+        disposeCanvas()
+        canvas = null
     }
 
     /**
